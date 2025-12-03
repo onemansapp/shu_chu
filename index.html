@@ -1,205 +1,438 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="utf-8">
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>コンパス方向線マップ</title>
-
-    <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <title>3分瞑想</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <link rel="manifest" href='data:application/manifest+json,{"name":"3分瞑想","short_name":"3分瞑想","start_url":".","display":"standalone","background_color":"#000000","theme_color":"#000000","icons":[{"src":"https://via.placeholder.com/192/000000/ffffff?text=ZEN","sizes":"192x192","type":"image/png"}]}'>
 
     <style>
-        html, body {
-            height: 100%;
+        /* --- CSS Styles --- */
+        body {
+            background-color: #000;
+            color: #fff;
             margin: 0;
             padding: 0;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden; /* スクロール禁止 */
+            user-select: none; /* テキスト選択禁止 */
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
-        #map {
+
+        /* 画面共通設定 */
+        .screen {
+            display: none; /* 基本は非表示 */
+            position: absolute;
+            top: 0;
+            left: 0;
             width: 100%;
             height: 100%;
-        }
-        /* 左下の丸いコンパスボタン */
-        #compassBtn {
-            position: absolute;
-            left: 10px;
-            bottom: 80px;           /* 位置取得ボタンの上に被らないように */
-            width: 56px;
-            height: 56px;
-            background: white;
-            border-radius: 50%;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-            z-index: 1000;
-            display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 28px;
-            user-select: none;
+            text-align: center;
+            background-color: #000;
+            z-index: 1;
         }
-        #compassBtn:active {
-            background: #f0f0f0;
+
+        /* アクティブな画面を表示 */
+        .screen.active {
+            display: flex !important;
+            z-index: 100; /* 最前面に表示 */
+        }
+
+        /* スタートボタン */
+        #btn-start {
+            background: rgba(255, 255, 255, 0.1); /* 薄い背景を追加して視認性確保 */
+            border: 2px solid #fff;
+            color: #fff;
+            font-size: 2rem;
+            padding: 20px 60px;
+            border-radius: 50px;
+            cursor: pointer;
+            outline: none;
+            transition: transform 0.1s;
+            text-decoration: none;
+            /* 表示崩れ防止 */
+            max-width: 80%;
+            white-space: nowrap;
+        }
+        #btn-start:active {
+            transform: scale(0.95);
+            background: #333;
+        }
+
+        /* 瞑想画面（タイマーと採点ボタン） */
+        #meditation-screen {
+            background-color: black;
+        }
+
+        /* 採点用 UI コンテナ */
+        #rating-container {
+            display: none; /* イベント時以外は非表示 */
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 200; /* タイマーより手前 */
+            position: relative;
+        }
+
+        .rating-btn {
+            font-size: 3.5rem; /* 少し大きくしました */
+            background: transparent;
+            border: 1px solid #333;
+            border-radius: 50%;
+            width: 80px;
+            height: 80px;
+            color: #fff;
+            cursor: pointer;
+            padding: 0;
+            line-height: 80px; /* 文字を上下中央に */
+            text-align: center;
+        }
+        .rating-btn:active {
+            background-color: #333;
+        }
+
+        /* タイマー表示 [xx分 xx秒] */
+        #timer-display {
+            position: absolute;
+            bottom: 15%; /* 少し上に配置 */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%; 
+            text-align: center;
+            color: #444; /* 濃いグレー */
+            font-size: 1.5rem;
+            font-family: monospace;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* 結果画面 */
+        .result-text {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #aaa;
+        }
+        .avg-score {
+            font-size: 5rem;
+            font-weight: bold;
+            margin-bottom: 40px;
+            color: #fff;
+        }
+        .sub-btn {
+            background: #222;
+            color: #ccc;
+            border: 1px solid #444;
+            padding: 12px 24px;
+            font-size: 1rem;
+            border-radius: 8px;
+            margin-top: 15px;
+            cursor: pointer;
         }
     </style>
 </head>
 <body>
 
-<div id="map"></div>
+    <div id="start-screen" class="screen active">
+        <button id="btn-start">スタート</button>
+        <div style="margin-top: 30px; color: #666; font-size: 0.9rem;">3分間瞑想</div>
+    </div>
 
-<!-- コンパスボタン -->
-<div id="compassBtn" title="方向線を表示/非表示">🧭</div>
-
-<!-- Leaflet JS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-<script>
-// 変数
-let map;
-let userMarker;
-let directionLine = null;        // 方向線（Polyline）
-let isLineVisible = false;
-let currentHeading = 0;          // 現在の向いている方向（度）
-
-// 地図初期化
-function initMap() {
-    map = L.map('map').setView([35.681, 139.767], 16);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-
-    // 現在地取得
-    map.locate({ setView: true, maxZoom: 18, watch: true });
-}
-
-// 位置取得成功時
-function onLocationFound(e) {
-    const radius = e.accuracy / 2;
-
-    if (!userMarker) {
-        userMarker = L.circle(e.latlng, radius).addTo(map);
-        L.marker(e.latlng).addTo(map)
-            .bindPopup("あなたはここ")
-            .openPopup();
-    } else {
-        userMarker.setLatLng(e.latlng);
-        userMarker.setRadius(radius);
-        map.setView(e.latlng);
-    }
-
-    // 現在地が取れたらコンパスイベントを有効化
-    enableCompass();
-}
-
-// 位置取得エラー
-function onLocationError(e) {
-    alert(e.message);
-}
-
-// コンパス（DeviceOrientation）の有効化
-function enableCompass() {
-    if (window.DeviceOrientationEvent) {
-        window.addEventListener('deviceorientation', handleOrientation);
+    <div id="meditation-screen" class="screen">
+        <div id="rating-container">
+            <button class="rating-btn" onclick="submitScore(1)">①</button>
+            <button class="rating-btn" onclick="submitScore(2)">②</button>
+            <button class="rating-btn" onclick="submitScore(3)">③</button>
+            <button class="rating-btn" onclick="submitScore(4)">④</button>
+            <button class="rating-btn" onclick="submitScore(5)">⑤</button>
+        </div>
         
-        // iOS 13+ は許可が必要
-        if (DeviceOrientationEvent.requestPermission) {
-            document.getElementById('compassBtn').addEventListener('click', requestCompassPermission);
-        }
-    } else {
-        alert("この端末はコンパスに対応していません");
-    }
-}
+        <div id="timer-display">[03分 00秒]</div>
+    </div>
 
-function requestCompassPermission() {
-    DeviceOrientationEvent.requestPermission()
-        .then(response => {
-            if (response === 'granted') {
-                window.addEventListener('deviceorientation', handleOrientation);
+    <div id="result-screen" class="screen">
+        <div class="result-text">今回の集中度</div>
+        <div class="avg-score" id="avg-display">0.0</div>
+        <button class="sub-btn" onclick="resetApp()">ホームに戻る</button>
+        <button class="sub-btn" onclick="clearHistory()">履歴削除</button>
+    </div>
+
+    <script>
+        /**
+         * --- 設定 ---
+         */
+        const TOTAL_TIME_SEC = 180; // 3分 = 180秒
+        
+        let wakeLock = null;
+        let timerInterval = null;
+        let startTime = null;
+        let eventTimings = [];
+        let currentEventIndex = 0;
+        let sessionScores = [];
+        let scoreTimeoutId = null;
+        let audioContext = null;
+
+        /**
+         * --- 画面切り替え ---
+         */
+        function showScreen(screenId) {
+            // 全画面の active クラスを外す
+            document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+            // 指定画面に active クラスをつける
+            const target = document.getElementById(screenId);
+            if(target) {
+                target.classList.add('active');
             }
-        })
-        .catch(console.error);
-}
-
-// 方向が変わったとき
-function handleOrientation(event) {
-    if (event.alpha !== null) {
-        // iOS と Android で向きの計算が少し違うが、webkitCompassHeading があればそれを使う
-        if (event.webkitCompassHeading !== undefined) {
-            currentHeading = event.webkitCompassHeading;  // iOS
-        } else {
-            currentHeading = 360 - event.alpha;           // Android（大体合ってる）
         }
 
-        // 線が表示されている状態ならリアルタイムで更新
-        if (isLineVisible && userMarker) {
-            drawDirectionLine();
+        /**
+         * --- 1. スタートボタン処理 ---
+         */
+        document.getElementById('btn-start').addEventListener('click', async () => {
+            // Wake Lock (Android画面維持)
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (err) {
+                console.log('Wake Lock Error:', err);
+            }
+
+            // AudioContext初期化
+            initAudio();
+
+            // 変数リセット
+            sessionScores = [];
+            currentEventIndex = 0;
+            
+            // イベント生成
+            generateRandomEvents();
+
+            // 画面遷移 -> 瞑想画面
+            showScreen('meditation-screen');
+            updateTimer(TOTAL_TIME_SEC);
+
+            // タイマー開始
+            startTime = Date.now();
+            if(timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(gameLoop, 100); 
+        });
+
+        /**
+         * --- 2. メインループ (0.1秒ごと) ---
+         */
+        function gameLoop() {
+            const now = Date.now();
+            const elapsedSec = (now - startTime) / 1000;
+            const remainingSec = Math.max(0, TOTAL_TIME_SEC - elapsedSec);
+
+            // 画面下部のタイマー更新
+            updateTimer(remainingSec);
+
+            // 終了判定
+            if (elapsedSec >= TOTAL_TIME_SEC) {
+                finishMeditation();
+                return;
+            }
+
+            // イベント発生判定
+            if (currentEventIndex < eventTimings.length) {
+                if (elapsedSec >= eventTimings[currentEventIndex]) {
+                    triggerEvent();
+                    currentEventIndex++;
+                }
+            }
         }
-    }
-}
 
-// 方向線を描く（1000m先まで）
-function drawDirectionLine() {
-    if (!userMarker) return;
-
-    const center = userMarker.getLatLng();
-    const distance = 1000000; // 1km先まで（十分長い）
-
-    // 目的地の緯度経度を計算（簡易版：地球を平面と仮定）
-    const bearing = currentHeading;
-    const R = 6371000; // 地球の半径（m）
-    const rad = bearing * Math.PI / 180;
-
-    const lat1 = center.lat * Math.PI / 180;
-    const lon1 = center.lng * Math.PI / 180;
-
-    const lat2 = Math.asin(
-        Math.sin(lat1) * Math.cos(distance / R) +
-        Math.cos(lat1) * Math.sin(distance / R) * Math.cos(rad)
-    );
-    const lon2 = lon1 + Math.atan2(
-        Math.sin(rad) * Math.sin(distance / R) * Math.cos(lat1),
-        Math.cos(distance / R) - Math.sin(lat1) * Math.sin(lat2)
-    );
-
-    const endLatLng = L.latLng(lat2 * 180 / Math.PI, lon2 * 180 / Math.PI);
-
-    if (directionLine) {
-        directionLine.setLatLngs([center, endLatLng]);
-    } else {
-        directionLine = L.polyline([center, endLatLng], {
-            color: 'orange',
-            weight: 6,
-            opacity: 0.9
-        }).addTo(map);
-    }
-}
-
-// ボタンクリックでトグル
-document.getElementById('compassBtn').addEventListener('click', function() {
-    if (!userMarker) {
-        alert("現在地がまだ取得できていません");
-        return;
-    }
-
-    isLineVisible = !isLineVisible;
-
-    if (isLineVisible) {
-        drawDirectionLine();
-        this.style.background = '#fff3e0';
-    } else {
-        if (directionLine) {
-            map.removeLayer(directionLine);
-            directionLine = null;
+        /**
+         * --- タイマー表示更新 ---
+         */
+        function updateTimer(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            const mStr = String(m).padStart(2, '0');
+            const sStr = String(s).padStart(2, '0');
+            const display = document.getElementById('timer-display');
+            if(display) {
+                display.textContent = `[${mStr}分 ${sStr}秒]`;
+            }
         }
-        this.style.background = 'white';
-    }
-});
 
-// イベント登録
-map.on('locationfound', onLocationFound);
-map.on('locationerror', onLocationError);
+        /**
+         * --- ランダムイベント設定 ---
+         */
+        function generateRandomEvents() {
+            const count = Math.floor(Math.random() * 3) + 3; // 3〜5回
+            const timings = [];
+            const minTime = 15; // 開始直後は避ける
+            const maxTime = TOTAL_TIME_SEC - 15; // 終了直前も避ける
 
-// 地図初期化
-initMap();
+            for (let i = 0; i < count; i++) {
+                const t = Math.random() * (maxTime - minTime) + minTime;
+                timings.push(t);
+            }
+            eventTimings = timings.sort((a, b) => a - b);
+        }
 
-</script>
+        /**
+         * --- イベント発生 (ピッ + バイブ + 丸数字) ---
+         */
+        function triggerEvent() {
+            playBeep(); // 音
+
+            if (navigator.vibrate) {
+                navigator.vibrate(100); // 振動
+            }
+
+            const container = document.getElementById('rating-container');
+            container.style.display = 'flex'; // 表示
+
+            // 10秒後に自動採点
+            if (scoreTimeoutId) clearTimeout(scoreTimeoutId);
+            scoreTimeoutId = setTimeout(() => {
+                submitScore(1, true);
+            }, 10000);
+        }
+
+        /**
+         * --- 3. 採点処理 ---
+         */
+        function submitScore(score, isAuto = false) {
+            if (scoreTimeoutId) {
+                clearTimeout(scoreTimeoutId);
+                scoreTimeoutId = null;
+            }
+            // 丸数字を隠す
+            document.getElementById('rating-container').style.display = 'none';
+            // 点数記録
+            sessionScores.push(score);
+        }
+
+        /**
+         * --- 4. 終了処理 ---
+         */
+        function finishMeditation() {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            updateTimer(0);
+
+            // 終了のベル音
+            playBell();
+
+            // 3秒待ってから結果画面へ
+            setTimeout(() => {
+                if (wakeLock) {
+                    wakeLock.release().then(() => wakeLock = null).catch(e=>console.log(e));
+                }
+
+                let avg = 0;
+                if (sessionScores.length > 0) {
+                    const sum = sessionScores.reduce((a, b) => a + b, 0);
+                    avg = sum / sessionScores.length;
+                }
+                
+                document.getElementById('avg-display').textContent = avg.toFixed(1);
+                showScreen('result-screen');
+                saveHistory(avg);
+            }, 3000);
+        }
+
+        /**
+         * --- 音声処理 (Web Audio API) ---
+         */
+        function initAudio() {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext && !audioContext) {
+                audioContext = new AudioContext();
+            } else if (audioContext && audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        }
+
+        // ピッ (440Hz, 短い)
+        function playBeep() {
+            if (!audioContext) return;
+            const t = audioContext.currentTime;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, t);
+            
+            gain.gain.setValueAtTime(0.1, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+
+            osc.start(t);
+            osc.stop(t + 0.1);
+        }
+
+        // チーン (ベル音)
+        function playBell() {
+            if (!audioContext) return;
+            const t = audioContext.currentTime;
+            
+            // 2つの周波数を混ぜてベルっぽくする
+            [523.25, 1046.50].forEach((freq, i) => {
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                const maxVol = i === 0 ? 0.3 : 0.1;
+
+                osc.frequency.value = freq;
+                
+                gain.gain.setValueAtTime(0, t);
+                gain.gain.linearRampToValueAtTime(maxVol, t + 0.02); // アタック
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 4.0); // 長いリリース
+
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+
+                osc.start(t);
+                osc.stop(t + 4.5);
+            });
+        }
+
+        /**
+         * --- 履歴管理 ---
+         */
+        function saveHistory(avgScore) {
+            try {
+                const history = JSON.parse(localStorage.getItem('meditation_history') || '[]');
+                history.push({
+                    date: new Date().toISOString(),
+                    score: avgScore
+                });
+                localStorage.setItem('meditation_history', JSON.stringify(history));
+            } catch(e) {
+                console.error("Storage Error", e);
+            }
+        }
+
+        function resetApp() {
+            showScreen('start-screen');
+        }
+
+        function clearHistory() {
+            if(confirm('履歴を全て削除しますか？')) {
+                localStorage.removeItem('meditation_history');
+                alert('削除しました');
+            }
+        }
+    </script>
 </body>
 </html>
